@@ -1,4 +1,5 @@
 import crypto from "crypto";
+import bcrypt from "bcrypt";
 
 import {
     OAuth2Client,
@@ -11,6 +12,7 @@ import {
     findUserByGoogleId,
     findUserByIdSafe,
     createGoogleUser,
+    updateGoogleId,
     updateLastLogin,
 } from "../../models/auth/User.js";
 
@@ -133,45 +135,6 @@ export const googleAuthService = async ({
 
     /*
     |--------------------------------------------------------------------------
-    | Check Existing Email/Password Account
-    |--------------------------------------------------------------------------
-    */
-
-    const existingEmailUser =
-        await findUserByEmail(email);
-
-    if (
-        existingEmailUser &&
-        existingEmailUser.auth_provider === "email"
-    ) {
-
-        throw new HttpError(
-            "An account with this email already exists. Please sign in with email and password.",
-            409
-        );
-
-    }
-
-    /*
-    |--------------------------------------------------------------------------
-    | Check Pending Email Registration
-    |--------------------------------------------------------------------------
-    */
-
-    const pendingUser =
-        await findPendingUserByEmail(email);
-
-    if (pendingUser) {
-
-        throw new HttpError(
-            "This email has a pending registration. Please verify your email first or use a different email.",
-            409
-        );
-
-    }
-
-    /*
-    |--------------------------------------------------------------------------
     | Existing Google User
     |--------------------------------------------------------------------------
     */
@@ -213,12 +176,96 @@ export const googleAuthService = async ({
 
     /*
     |--------------------------------------------------------------------------
+    | Existing Same-Email Account
+    |--------------------------------------------------------------------------
+    */
+
+    const existingEmailUser =
+        await findUserByEmail(email);
+
+    if (
+        existingEmailUser &&
+        existingEmailUser.auth_provider === "email"
+    ) {
+
+        throw new HttpError(
+            "An account with this email already exists. Please sign in with email and password.",
+            409
+        );
+
+    }
+
+    if (
+        existingEmailUser &&
+        existingEmailUser.auth_provider === "google"
+    ) {
+
+        if (existingEmailUser.google_id !== googleId) {
+            await updateGoogleId(
+                existingEmailUser.id,
+                googleId
+            );
+        }
+
+        await updateLastLogin(
+            existingEmailUser.id
+        );
+
+        const user =
+            await findUserByIdSafe(
+                existingEmailUser.id
+            );
+
+        return {
+
+            message: "Login successful.",
+
+            tokens: {
+                access:
+                    generateAccessToken(user),
+
+                refresh:
+                    generateRefreshToken(user),
+            },
+
+            user,
+
+            profile_completed:
+                Boolean(user.profile_completed),
+
+        };
+
+    }
+
+    /*
+    |--------------------------------------------------------------------------
+    | Check Pending Email Registration
+    |--------------------------------------------------------------------------
+    */
+
+    const pendingUser =
+        await findPendingUserByEmail(email);
+
+    if (pendingUser) {
+
+        throw new HttpError(
+            "This email has a pending registration. Please verify your email first or use a different email.",
+            409
+        );
+
+    }
+
+    /*
+    |--------------------------------------------------------------------------
     | Create New Google User
     |--------------------------------------------------------------------------
     */
 
     const randomPassword =
         crypto.randomBytes(32).toString("hex");
+
+    const hashedPassword =
+        await bcrypt.hash(randomPassword, 10);
 
     const userId =
         await createGoogleUser({
@@ -229,7 +276,7 @@ export const googleAuthService = async ({
 
             googleId,
 
-            password: randomPassword,
+            password: hashedPassword,
 
         });
 

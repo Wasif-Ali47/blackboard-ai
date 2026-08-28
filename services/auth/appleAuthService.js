@@ -1,4 +1,5 @@
 import crypto from "crypto";
+import bcrypt from "bcrypt";
 import jwt from "jsonwebtoken";
 import jwksClient from "jwks-rsa";
 
@@ -9,6 +10,7 @@ import {
     findUserByAppleId,
     findUserByIdSafe,
     createAppleUser,
+    updateAppleId,
     updateLastLogin,
 } from "../../models/auth/User.js";
 
@@ -87,6 +89,19 @@ const verifyAppleIdentityToken = async (
             decodedHeader
         );
 
+    const acceptedAudiences = [
+        process.env.APPLE_BUNDLE_ID,
+        process.env.APPLE_CLIENT_ID,
+        process.env.APPLE_SERVICE_ID,
+    ].filter(Boolean);
+
+    if (!acceptedAudiences.length) {
+        throw new HttpError(
+            500,
+            "Apple authentication is not configured."
+        );
+    }
+
     const claims =
         jwt.verify(
             identityToken,
@@ -94,7 +109,7 @@ const verifyAppleIdentityToken = async (
             {
                 algorithms: ["RS256"],
                 issuer: "https://appleid.apple.com",
-                audience: process.env.APPLE_BUNDLE_ID,
+                audience: acceptedAudiences,
             }
         );
 
@@ -246,6 +261,50 @@ export const appleAuthService = async ({
 
     }
 
+    if (
+        existingEmailUser &&
+        existingEmailUser.auth_provider === "apple"
+    ) {
+
+        if (existingEmailUser.apple_user_id !== appleUserId) {
+            await updateAppleId(
+                existingEmailUser.id,
+                appleUserId
+            );
+        }
+
+        await updateLastLogin(
+            existingEmailUser.id
+        );
+
+        const user =
+            await findUserByIdSafe(
+                existingEmailUser.id
+            );
+
+        return {
+
+            message: "Login successful.",
+
+            tokens: {
+
+                access:
+                    generateAccessToken(user),
+
+                refresh:
+                    generateRefreshToken(user),
+
+            },
+
+            user,
+
+            profile_completed:
+                Boolean(user.profile_completed),
+
+        };
+
+    }
+
     /*
     |--------------------------------------------------------------------------
     | Pending Registration Conflict
@@ -280,6 +339,9 @@ export const appleAuthService = async ({
     const randomPassword =
         crypto.randomBytes(32).toString("hex");
 
+    const hashedPassword =
+        await bcrypt.hash(randomPassword, 10);
+
     const userId =
         await createAppleUser({
 
@@ -289,7 +351,7 @@ export const appleAuthService = async ({
 
             appleUserId,
 
-            password: randomPassword,
+            password: hashedPassword,
 
         });
 

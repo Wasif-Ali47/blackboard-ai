@@ -28,6 +28,7 @@ const router = express.Router();
 // List all documents
 router.get(
     "/documents/",
+    authenticate,
     listDocumentsValidation,
     validate,
     listDocumentsController
@@ -45,6 +46,7 @@ router.get(
 // Get signed GCS URL
 router.get(
     "/documents/:document_id/signed-url/",
+    authenticate,
     signedUrlValidation,
     validate,
     documentSignedUrlController
@@ -71,6 +73,7 @@ router.get(
 // Debug document access
 router.get(
     "/documents/:doc_id/debug/",
+    authenticate,
     docIdValidation,
     validate,
     debugDocumentAccessController

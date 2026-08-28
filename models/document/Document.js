@@ -1,5 +1,45 @@
 import { executeQuery } from "../../utils/databaseHelper.js";
 
+const SEARCHABLE_DOCUMENT_FIELDS = [
+    "d.title",
+    "d.description",
+    "d.document_type",
+    "CAST(d.year AS CHAR)",
+    "CAST(d.paper AS CHAR)",
+    "d.series",
+    "d.variant",
+    "s.name",
+    "s.code",
+    "s.level",
+    "s.exam_board",
+];
+
+const appendDocumentSearch = (
+    conditions,
+    params,
+    search
+) => {
+    const terms = String(search || "")
+        .trim()
+        .split(/\s+/)
+        .filter(Boolean)
+        .slice(0, 8);
+
+    for (const term of terms) {
+        conditions.push(`
+            (
+                ${SEARCHABLE_DOCUMENT_FIELDS
+                    .map((field) => `${field} LIKE ?`)
+                    .join(" OR ")}
+            )
+        `);
+
+        const pattern = `%${term}%`;
+        params.push(
+            ...Array(SEARCHABLE_DOCUMENT_FIELDS.length).fill(pattern)
+        );
+    }
+};
 
 /*
 |--------------------------------------------------------------------------
@@ -55,6 +95,14 @@ export const findDocuments = async (
     if (filters.year) {
         conditions.push("d.year = ?");
         params.push(filters.year);
+    }
+
+    if (filters.search) {
+        appendDocumentSearch(
+            conditions,
+            params,
+            filters.search
+        );
     }
 
     if (conditions.length > 0) {
@@ -129,6 +177,38 @@ export const incrementDocumentDownloadCount = async (
     );
 };
 
+export const findActiveSubjectByIdentifier = async (
+    subjectIdentifier,
+    connection = null
+) => {
+    const rows = await executeQuery(
+        `
+        SELECT
+            id,
+            name,
+            code,
+            level,
+            exam_board,
+            is_active
+        FROM api_subject
+        WHERE is_active = 1
+          AND (
+              id = ?
+              OR code = ?
+          )
+        ORDER BY id ASC
+        LIMIT 1
+        `,
+        [
+            subjectIdentifier,
+            String(subjectIdentifier || ""),
+        ],
+        connection
+    );
+
+    return rows[0] || null;
+};
+
 export const findDocumentsBySubject = async (
     subjectId,
     filters = {},
@@ -191,18 +271,10 @@ export const findDocumentsBySubject = async (
     }
 
     if (filters.search) {
-        conditions.push(`
-            (
-                d.title LIKE ?
-                OR d.description LIKE ?
-            )
-        `);
-
-        const searchPattern = `%${filters.search}%`;
-
-        params.push(
-            searchPattern,
-            searchPattern
+        appendDocumentSearch(
+            conditions,
+            params,
+            filters.search
         );
     }
 

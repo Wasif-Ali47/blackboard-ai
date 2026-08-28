@@ -11,6 +11,14 @@ export const errorHandler = (err, req, res, next) => {
         );
     }
 
+    if (err?.code === "LIMIT_FILE_SIZE") {
+        return errorResponse(
+            res,
+            413,
+            "Uploaded file exceeds the allowed size limit."
+        );
+    }
+
     if (err instanceof HttpError) {
         return errorResponse(
             res,

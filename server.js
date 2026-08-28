@@ -7,11 +7,14 @@ dotenv.config();
 import app from "./app.js";
 
 import { testConnection } from "./config/database.js";
+import { validateEnvironment } from "./config/env.js";
 
 const PORT = process.env.PORT || 8000;
 
 const startServer = async () => {
     try {
+
+        validateEnvironment();
 
         await testConnection();
 

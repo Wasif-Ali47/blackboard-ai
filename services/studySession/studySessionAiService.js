@@ -94,6 +94,12 @@ const fallbackQuestionsFromMappings = async (questionPaperId) => {
     }));
 };
 
+const questionRefKey = (question) => [
+    question.question_number,
+    question.question_part,
+    question.question_subpart,
+].map((value) => String(value || "").trim().toLowerCase()).join("|");
+
 export const extractQuestionsFromDocuments = async ({
     questionPaper,
     markScheme,
@@ -158,7 +164,10 @@ export const extractQuestionsFromDocuments = async ({
                 },
             ],
             temperature: 0.1,
-            max_output_tokens: 8192,
+            max_output_tokens: Number(
+                process.env.OPENAI_EXTRACTION_MAX_OUTPUT_TOKENS ||
+                    16000
+            ),
         });
         const payload = extractToolJson(response, EXTRACTION_SCHEMA.name);
         const questions = Array.isArray(payload?.questions)
@@ -172,6 +181,25 @@ export const extractQuestionsFromDocuments = async ({
                 display_order: Number(question.display_order || index + 1),
             })).filter((question) => question.question_number)
             : [];
+        if (mappedQuestions.length > questions.length) {
+            const seen = new Set(questions.map(questionRefKey));
+            for (const mappedQuestion of mappedQuestions) {
+                const key = questionRefKey(mappedQuestion);
+                if (seen.has(key)) {
+                    continue;
+                }
+                questions.push({
+                    ...mappedQuestion,
+                    display_order: questions.length + 1,
+                });
+                seen.add(key);
+            }
+        }
+        questions.sort(
+            (left, right) =>
+                Number(left.display_order || 0) -
+                Number(right.display_order || 0)
+        );
         if (questions.length === 0) {
             throw new HttpError(502, "No questions were extracted from the paper.");
         }

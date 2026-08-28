@@ -278,6 +278,42 @@ export const upsertQuizAnswer = async (
     );
 };
 
+export const createMissingAttemptAnswers = async (
+    {
+        attemptId,
+        quizId,
+    },
+    connection
+) => {
+    await executeQuery(
+        `
+        INSERT INTO api_quizanswer (
+            choice_index,
+            is_correct,
+            attempt_id,
+            question_id
+        )
+        SELECT
+            NULL,
+            NULL,
+            ?,
+            q.id
+        FROM api_quizquestion q
+        LEFT JOIN api_quizanswer a
+            ON a.attempt_id = ?
+           AND a.question_id = q.id
+        WHERE q.quiz_id = ?
+          AND a.id IS NULL
+        `,
+        [
+            normalizeUuid(attemptId),
+            normalizeUuid(attemptId),
+            normalizeUuid(quizId),
+        ],
+        connection
+    );
+};
+
 export const findAttemptAnswers = async (
     attemptId,
     connection = null

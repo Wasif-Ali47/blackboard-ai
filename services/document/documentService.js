@@ -2,6 +2,7 @@ import {
     findDocuments,
     findDocumentById,
     findDocumentsBySubject,
+    findActiveSubjectByIdentifier,
     incrementDocumentDownloadCount,
     isUserEnrolledInSubject,
     findMcqAnswerKeyByQuestionPaper,
@@ -45,32 +46,42 @@ export const listDocuments = async (filters) => {
 
 export const getSubjectDocuments = async (
     subjectId,
-    filters = {}
+    filters = {},
+    userId = null
 ) => {
+    const subject = await findActiveSubjectByIdentifier(
+        subjectId
+    );
+
+    if (!subject) {
+        throw new HttpError(
+            404,
+            "Subject not found"
+        );
+    }
+
+    if (userId) {
+        const enrolled = await isUserEnrolledInSubject(
+            userId,
+            subject.id
+        );
+
+        if (!enrolled) {
+            throw new HttpError(
+                403,
+                "Not enrolled in subject."
+            );
+        }
+    }
+
     const documents = await findDocumentsBySubject(
-        subjectId,
+        subject.id,
         filters
     );
 
-
-    /*
-    |--------------------------------------------------------------------------
-    | Subject existence handling
-    |--------------------------------------------------------------------------
-    |
-    | The model query filters for active subjects.
-    | An empty result alone cannot tell us whether:
-    | 1. The subject does not exist
-    | 2. The subject is inactive
-    | 3. The subject exists but has no documents
-    |
-    | Therefore, the controller/service should use the subject lookup
-    | separately if exact Django behavior is required.
-    |--------------------------------------------------------------------------
-    */
-
     return {
-        documents,
+        subject,
+        documents: documents.map(formatDocument),
         count: documents.length,
     };
 };

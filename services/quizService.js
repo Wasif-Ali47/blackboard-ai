@@ -12,6 +12,7 @@ import {
     createQuizAttempt,
     findAttemptByIdForUser,
     upsertQuizAnswer,
+    createMissingAttemptAnswers,
     findAttemptAnswers,
     markAnswerCorrectness,
     submitAttempt,
@@ -48,6 +49,18 @@ const formatUuid = (value) => {
     return raw.length === 32
         ? `${raw.slice(0, 8)}-${raw.slice(8, 12)}-${raw.slice(12, 16)}-${raw.slice(16, 20)}-${raw.slice(20)}`
         : value;
+};
+
+const toIsoOrNull = (value) => {
+    if (!value) {
+        return null;
+    }
+
+    const date = new Date(value);
+
+    return Number.isNaN(date.getTime())
+        ? null
+        : date.toISOString();
 };
 
 const normalizeQuestion = (question) => ({
@@ -361,17 +374,24 @@ export const submitQuizAttempt = async (
 
         const now = new Date();
 
-        const startedAt = new Date(
-            attempt.started_at
-        );
+        const startedAt = new Date(attempt.started_at);
+        const startedAtMs = startedAt.getTime();
+        const durationSec = Number.isNaN(startedAtMs)
+            ? 0
+            : Math.max(
+                  0,
+                  Math.floor(
+                      (now.getTime() - startedAtMs) /
+                          1000
+                  )
+              );
 
-        const durationSec = Math.max(
-            0,
-            Math.floor(
-                (now.getTime() -
-                    startedAt.getTime()) /
-                    1000
-            )
+        await createMissingAttemptAnswers(
+            {
+                attemptId,
+                quizId: attempt.quiz_id,
+            },
+            connection
         );
 
         const answers = await findAttemptAnswers(
@@ -492,9 +512,24 @@ export const getQuizAttempts = async (
 
     const attempts = await findSubmittedAttemptsByQuiz(quizId, userId);
     return attempts.map((attempt) => ({
-        ...attempt,
         id: formatUuid(attempt.id),
+        started_at: toIsoOrNull(attempt.started_at),
+        submitted_at: toIsoOrNull(attempt.submitted_at),
+        duration_sec:
+            attempt.duration_sec === null ||
+            attempt.duration_sec === undefined
+                ? null
+                : Number(attempt.duration_sec),
+        score:
+            attempt.score === null ||
+            attempt.score === undefined
+                ? null
+                : Number(attempt.score),
+        total: Number(attempt.total || 0),
         quiz_id: formatUuid(attempt.quiz_id),
+        user_id: attempt.user_id,
+        wrong_reviewed_at:
+            toIsoOrNull(attempt.wrong_reviewed_at),
     }));
 };
 

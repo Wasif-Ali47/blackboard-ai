@@ -356,6 +356,56 @@ export const updateLastLogin = async (
 
 };
 
+export const updateGoogleId = async (
+    id,
+    googleId,
+    connection = null
+) => {
+
+    const sql = `
+        UPDATE api_user
+        SET
+            google_id = ?
+        WHERE id = ?
+        AND auth_provider = 'google'
+    `;
+
+    await executeQuery(
+        sql,
+        [
+            googleId,
+            id,
+        ],
+        connection
+    );
+
+};
+
+export const updateAppleId = async (
+    id,
+    appleUserId,
+    connection = null
+) => {
+
+    const sql = `
+        UPDATE api_user
+        SET
+            apple_user_id = ?
+        WHERE id = ?
+        AND auth_provider = 'apple'
+    `;
+
+    await executeQuery(
+        sql,
+        [
+            appleUserId,
+            id,
+        ],
+        connection
+    );
+
+};
+
 export const updateUserPassword = async (
     id,
     password,

@@ -1,5 +1,6 @@
 import {
     listDocuments,
+    getSubjectDocuments,
     getDocumentDetail,
     generateDocumentSignedUrl,
     getDocumentForStreaming,
@@ -36,7 +37,8 @@ export const listDocumentsController = async (
                     req.query.subject_id,
 
                 documentType:
-                    req.query.document_type,
+                    req.query.document_type ||
+                    req.query.type,
 
                 year:
                     req.query.year,
@@ -69,7 +71,10 @@ export const getSubjectDocumentsController = async (
         const subjectId = req.params.subject_id;
 
         const filters = {
-            documentType: req.query.type || null,
+            documentType:
+                req.query.type ||
+                req.query.document_type ||
+                null,
             year: req.query.year || null,
             paper: req.query.paper || null,
             variant: req.query.variant || null,
@@ -78,7 +83,8 @@ export const getSubjectDocumentsController = async (
 
         const result = await getSubjectDocuments(
             subjectId,
-            filters
+            filters,
+            req.user.id
         );
 
         return successResponse(

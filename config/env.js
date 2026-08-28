@@ -17,3 +17,45 @@ export const INSTANCE_CONNECTION_NAME = process.env.INSTANCE_CONNECTION_NAME;
 // JWT
 export const JWT_SECRET = process.env.JWT_SECRET || process.env.SECRET_KEY;
 export const JWT_EXPIRES = process.env.JWT_EXPIRES || "1h";
+
+const requiredServerEnv = [
+    "DB_NAME",
+    "DB_USER",
+    "DB_PASSWORD",
+    "DB_HOST",
+    "DB_PORT",
+];
+
+const optionalFeatureEnv = [
+    "OPENAI_API_KEY",
+    "GOOGLE_CLIENT_ID",
+    "GCS_BUCKET_NAME",
+    "APPLE_BUNDLE_ID",
+    "REVENUECAT_WEBHOOK_AUTH_KEY",
+];
+
+export const validateEnvironment = () => {
+    const missing = requiredServerEnv.filter(
+        (key) => !String(process.env[key] || "").trim()
+    );
+
+    if (!String(JWT_SECRET || "").trim()) {
+        missing.push("JWT_SECRET or SECRET_KEY");
+    }
+
+    if (missing.length) {
+        throw new Error(
+            `Missing required environment variables: ${missing.join(", ")}`
+        );
+    }
+
+    const missingOptional = optionalFeatureEnv.filter(
+        (key) => !String(process.env[key] || "").trim()
+    );
+
+    if (missingOptional.length) {
+        console.warn(
+            `[ENV] Optional feature variables missing: ${missingOptional.join(", ")}. Related routes may return a configuration error until these are set.`
+        );
+    }
+};
